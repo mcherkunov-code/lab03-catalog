@@ -8,13 +8,16 @@ from catalog.exceptions import (
     ItemNotFoundError,
     UnsupportedFormatVersionError,
 )
+from catalog.models import CatalogItem
+from catalog.service import Catalog
 
 __all__ = [
+    "Catalog",
     "CatalogError",
+    "CatalogItem",
     "CorruptedDataError",
     "DuplicateIdError",
     "InvalidItemError",
     "ItemNotFoundError",
     "UnsupportedFormatVersionError",
 ]
-
