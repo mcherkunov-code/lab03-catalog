@@ -10,15 +10,15 @@ class InvalidItemError(CatalogError):
 
 
 class DuplicateIdError(CatalogError):
-    """Вызывается при попытке создать проект с уже существующим ID."""
+    """Вызывается при попытке добавить объект с уже существующим ID."""
 
 
-class ItemNotFoundfError(CatalogError):
+class ItemNotFoundError(CatalogError):
     """Вызывается, когда объект с указанным ID отсутствует в каталоге."""
 
 
 class UnsupportedFormatVersionError(CatalogError):
-    """Вызывается при попытке загрузить JSON с непподерживаемой версией формата."""
+    """Вызывается при попытке загрузить JSON с неподдерживаемой версией формата."""
 
 
 class CorruptedDataError(CatalogError):

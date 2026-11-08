@@ -19,9 +19,14 @@ def _validate_int_range(
     if not isinstance(value, int) or isinstance(value, bool):
         raise InvalidItemError(f"Поле '{field_name}' должно быть целым числом.")
     if value < min_val:
-        raise InvalidItemError(f"Поле '{field_name}' не может быть меньше {min_val}.")
-    if value > max_val:
-        raise InvalidItemError(f"Поле '{field_name}' не может быть больше {max_val}.")
+        raise InvalidItemError(
+            f"Поле '{field_name}' не может быть меньше {min_val}."
+        )
+    if max_val is not None and value > max_val:
+        raise InvalidItemError(
+            f"Поле '{field_name}' не может быть больше {max_val}."
+        )
+
 
 
 @dataclass(frozen=True, slots=True)
