@@ -9,7 +9,7 @@ from catalog.exceptions import (
     UnsupportedFormatVersionError,
 )
 from catalog.models import CatalogItem
-from catalog.service import Catalog
+from catalog.service import Catalog, ReadOnlyCatalog
 from catalog.storage import (
     SUPPORTED_FORMAT_VERSION,
     load_catalog,
@@ -25,6 +25,7 @@ __all__ = [
     "DuplicateIdError",
     "InvalidItemError",
     "ItemNotFoundError",
+    "ReadOnlyCatalog",
     "UnsupportedFormatVersionError",
     "load_catalog",
     "save_catalog",

@@ -1,14 +1,53 @@
-"""Сервисный слой каталога объектов с индексацией и поиском."""
+"""Сервисный слой каталога объектов с индексацией, поиском, undo и read-only view."""
 
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 from catalog.exceptions import (
+    CatalogError,
     DuplicateIdError,
     InvalidItemError,
     ItemNotFoundError,
 )
 from catalog.models import CatalogItem
+
+
+class ReadOnlyCatalog:
+    """Представление каталога только для чтения (read-only view).
+
+    Позволяет выполнять поиск, получение по ID и итерацию, но запрещает
+    любую модификацию данных (нет методов add, remove, replace_all, undo).
+    Отражает актуальное состояние исходного каталога без копирования памяти.
+    """
+
+    def __init__(self, catalog: Catalog) -> None:
+        """Инициализирует представление поверх существующего каталога."""
+        self._catalog = catalog
+
+    def get(self, item_id: str) -> CatalogItem:
+        """Возвращает объект по его ID за время O(1)."""
+        return self._catalog.get(item_id)
+
+    def find_by_category(self, category: str) -> list[CatalogItem]:
+        """Возвращает новый список объектов указанной категории."""
+        return self._catalog.find_by_category(category)
+
+    def find_by_name(self, query: str) -> list[CatalogItem]:
+        """Регистронезависимый поиск объектов по подстроке названия."""
+        return self._catalog.find_by_name(query)
+
+    def __len__(self) -> int:
+        """Возвращает количество объектов в каталоге."""
+        return len(self._catalog)
+
+    def __iter__(self) -> Iterator[CatalogItem]:
+        """Итерация по объектам каталога в порядке добавления."""
+        return iter(self._catalog)
+
+    def __contains__(self, item_id: object) -> bool:
+        """Проверяет наличие объекта с указанным ID в каталоге за O(1)."""
+        return item_id in self._catalog
 
 
 class Catalog:
@@ -19,11 +58,30 @@ class Catalog:
     """
 
     def __init__(self) -> None:
-        """Инициализирует пустой каталог и словарные индексы."""
-        # Основной индекс: item_id -> CatalogItem (обеспечивает O(1) для get/contains)
+        """Инициализирует пустой каталог, индексы и слот для отмены операции."""
+        # Основной уникальный индекс: item_id -> CatalogItem (O(1))
         self._items: dict[str, CatalogItem] = {}
-        # Дополнительный неуникальный индекс: category -> {item_id -> CatalogItem}
+        # Согласованный неуникальный индекс: category -> {item_id -> CatalogItem}
         self._by_category: dict[str, dict[str, CatalogItem]] = {}
+        # Хранит кортеж обратного действия для undo последней операции
+        self._last_undo: tuple[str, Any] | None = None
+
+    def _put_internal(self, item: CatalogItem) -> None:
+        """Внутреннее добавление объекта во все индексы без записи в undo."""
+        self._items[item.id] = item
+        if item.category not in self._by_category:
+            self._by_category[item.category] = {}
+        self._by_category[item.category][item.id] = item
+
+    def _delete_internal(self, item_id: str) -> CatalogItem:
+        """Внутреннее удаление объекта из всех индексов без записи в undo."""
+        item = self._items.pop(item_id)
+        category_bucket = self._by_category.get(item.category)
+        if category_bucket is not None:
+            category_bucket.pop(item_id, None)
+            if not category_bucket:
+                del self._by_category[item.category]
+        return item
 
     def add(self, item: CatalogItem) -> None:
         """Добавляет объект в каталог и обновляет все индексы.
@@ -41,10 +99,9 @@ class Catalog:
                 f"Объект с ID '{item.id}' уже существует в каталоге."
             )
 
-        self._items[item.id] = item
-        if item.category not in self._by_category:
-            self._by_category[item.category] = {}
-        self._by_category[item.category][item.id] = item
+        self._put_internal(item)
+        # Для отмены добавления нужно будет удалить этот item.id
+        self._last_undo = ("remove", item.id)
 
     def get(self, item_id: str) -> CatalogItem:
         """Возвращает объект по его ID за время O(1).
@@ -70,31 +127,42 @@ class Catalog:
                 f"Невозможно удалить: объект с ID '{item_id}' не найден."
             )
 
-        item = self._items.pop(item_id)
+        removed_item = self._delete_internal(item_id)
+        # Для отмены удаления нужно будет вернуть удаленный объект обратно
+        self._last_undo = ("add", removed_item)
 
-        # Синхронно очищаем индекс категорий
-        category_bucket = self._by_category.get(item.category)
-        if category_bucket is not None:
-            category_bucket.pop(item_id, None)
-            if not category_bucket:
-                del self._by_category[item.category]
+    def undo(self) -> None:
+        """Отменяет последнюю успешную операцию модификации (add, remove, replace_all).
+
+        Вызывает:
+            CatalogError: если нет доступной операции для отмены.
+        """
+        if self._last_undo is None:
+            raise CatalogError("Нет последней операции для отмены (undo).")
+
+        action, payload = self._last_undo
+        self._last_undo = None
+
+        if action == "remove":
+            self._delete_internal(payload)
+        elif action == "add":
+            self._put_internal(payload)
+        elif action == "replace":
+            self._items, self._by_category = payload
+
+    def read_only(self) -> ReadOnlyCatalog:
+        """Возвращает представление каталога только для чтения (read-only view)."""
+        return ReadOnlyCatalog(self)
 
     def find_by_category(self, category: str) -> list[CatalogItem]:
-        """Возвращает новый список объектов указанной категории.
-
-        Возвращается независимая копия списка, поэтому внешние изменения
-        результата не влияют на внутреннее состояние каталога.
-        """
+        """Возвращает новый список объектов указанной категории за O(K) по индексу."""
         if not isinstance(category, str):
             return []
         bucket = self._by_category.get(category, {})
         return list(bucket.values())
 
     def find_by_name(self, query: str) -> list[CatalogItem]:
-        """Регистронезависимый поиск объектов по подстроке названия за O(N).
-
-        Возвращает новый список найденных объектов в порядке их добавления.
-        """
+        """Регистронезависимый поиск объектов по подстроке названия за O(N)."""
         if not isinstance(query, str) or not query.strip():
             return []
         normalized_query = query.strip().casefold()
@@ -105,11 +173,7 @@ class Catalog:
         ]
 
     def replace_all(self, items: list[CatalogItem]) -> None:
-        """Атомарно заменяет содержимое каталога проверенным списком объектов.
-
-        Используется при загрузке из JSON: если в списке есть дубликаты ID
-        или неверные объекты, текущий каталог остается без изменений.
-        """
+        """Атомарно заменяет содержимое каталога проверенным списком объектов."""
         new_items: dict[str, CatalogItem] = {}
         new_by_category: dict[str, dict[str, CatalogItem]] = {}
 
@@ -127,7 +191,8 @@ class Catalog:
                 new_by_category[item.category] = {}
             new_by_category[item.category][item.id] = item
 
-        # Замена ссылок происходит только после успешной проверки всех элементов
+        # Сохраняем прежние словари для возможности undo после load()
+        self._last_undo = ("replace", (self._items, self._by_category))
         self._items = new_items
         self._by_category = new_by_category
 

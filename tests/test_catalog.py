@@ -8,11 +8,13 @@ import pytest
 
 from catalog import (
     Catalog,
+    CatalogError,
     CatalogItem,
     CorruptedDataError,
     DuplicateIdError,
     InvalidItemError,
     ItemNotFoundError,
+    ReadOnlyCatalog,
     UnsupportedFormatVersionError,
 )
 
@@ -280,3 +282,70 @@ def test_atomic_load_preserves_state_on_mid_file_error(tmp_path: Path) -> None:
     assert "new-1" not in catalog
     assert catalog.get("orig-1") == original_item
     assert catalog.find_by_category("База") == [original_item]
+
+
+# =====================================================================
+# 6. Дополнительные задания: индекс категорий, undo и read-only view
+# =====================================================================
+
+
+def test_category_index_consistency_after_multiple_ops() -> None:
+    """Неуникальный индекс категорий остается согласованным при добавлениях и удалениях."""
+    catalog = Catalog()
+    b1 = make_item(id="1", category="Sci-Fi")
+    b2 = make_item(id="2", category="Sci-Fi")
+    catalog.add(b1)
+    catalog.add(b2)
+
+    catalog.remove("1")
+    assert catalog.find_by_category("Sci-Fi") == [b2]
+
+    catalog.remove("2")
+    assert catalog.find_by_category("Sci-Fi") == []
+
+
+def test_undo_last_operation() -> None:
+    """Метод undo отменяет последнее добавление или удаление и синхронно обновляет индексы."""
+    catalog = Catalog()
+    item = make_item(id="u-1", category="История")
+
+    # 1. Отмена добавления (undo add)
+    catalog.add(item)
+    assert "u-1" in catalog
+    catalog.undo()
+    assert "u-1" not in catalog
+    assert len(catalog) == 0
+    assert catalog.find_by_category("История") == []
+
+    # 2. Отмена удаления (undo remove)
+    catalog.add(item)
+    catalog.remove("u-1")
+    assert len(catalog) == 0
+    catalog.undo()
+    assert len(catalog) == 1
+    assert catalog.get("u-1") == item
+    assert catalog.find_by_category("История") == [item]
+
+    # 3. Повторный вызов undo без новых операций вызывает CatalogError
+    with pytest.raises(CatalogError):
+        catalog.undo()
+
+
+def test_read_only_view() -> None:
+    """Read-only view позволяет чтение и поиск, но не имеет методов модификации."""
+    catalog = Catalog()
+    item = make_item(id="ro-1", name="Тестовая книга", category="Тест")
+    catalog.add(item)
+
+    view: ReadOnlyCatalog = catalog.read_only()
+    assert len(view) == 1
+    assert "ro-1" in view
+    assert view.get("ro-1") == item
+    assert view.find_by_category("Тест") == [item]
+    assert view.find_by_name("тестовая") == [item]
+    assert list(view) == [item]
+
+    # У представления не должно быть методов изменения каталога
+    assert not hasattr(view, "add")
+    assert not hasattr(view, "remove")
+    assert not hasattr(view, "undo")
