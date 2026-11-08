@@ -10,8 +10,14 @@ from catalog.exceptions import (
 )
 from catalog.models import CatalogItem
 from catalog.service import Catalog
+from catalog.storage import (
+    SUPPORTED_FORMAT_VERSION,
+    load_catalog,
+    save_catalog,
+)
 
 __all__ = [
+    "SUPPORTED_FORMAT_VERSION",
     "Catalog",
     "CatalogError",
     "CatalogItem",
@@ -20,4 +26,6 @@ __all__ = [
     "InvalidItemError",
     "ItemNotFoundError",
     "UnsupportedFormatVersionError",
+    "load_catalog",
+    "save_catalog",
 ]

@@ -1,6 +1,7 @@
 """Сервисный слой каталога объектов с индексацией и поиском."""
 
 from collections.abc import Iterator
+from pathlib import Path
 
 from catalog.exceptions import (
     DuplicateIdError,
@@ -143,3 +144,15 @@ class Catalog:
         if not isinstance(item_id, str):
             return False
         return item_id in self._items
+
+    def save(self, file_path: str | Path) -> None:
+        """Сохраняет каталог в JSON-файл."""
+        from catalog.storage import save_catalog
+
+        save_catalog(self, file_path)
+
+    def load(self, file_path: str | Path) -> None:
+        """Атомарно загружает состояние каталога из JSON-файла."""
+        from catalog.storage import load_catalog
+
+        load_catalog(self, file_path)
