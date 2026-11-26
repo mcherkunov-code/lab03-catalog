@@ -26,24 +26,24 @@ def _validate_int_range(
 
 @dataclass(frozen=True, slots=True)
 class CatalogItem:
-    """Сущность каталога (вариант: библиотечные книги).
+    """Сущность каталога: авиационные детали.
 
     Обязательные общие поля:
         id: Уникальный строковый идентификатор.
-        name: Название книги.
-        category: Категория (рубрика/жанр).
-        year: Год издания.
+        name: Название детали.
+        category: Категория детали.
+        year: Год выпуска.
     Поля варианта:
-        author: Автор книги.
-        pages: Количество страниц.
+        manufacturer: Производитель.
+        mass_grams: Масса в граммах.
     """
 
     id: str
     name: str
     category: str
     year: int
-    author: str
-    pages: int
+    manufacturer: str
+    mass_grams: int
 
     def __post_init__(self) -> None:
         """Проверка инвариантов сущности при создании."""
@@ -52,9 +52,8 @@ class CatalogItem:
         _validate_non_empty_str(self.category, "category")
         _validate_int_range(self.year, "year", min_val=1450, max_val=2100)
 
-        # Проверка полей варианта (при смене варианта меняются только эти 2 строки)
-        _validate_non_empty_str(self.author, "author")
-        _validate_int_range(self.pages, "pages", min_val=1)
+        _validate_non_empty_str(self.manufacturer, "manufacturer")
+        _validate_int_range(self.mass_grams, "mass_grams", min_val=1)
 
     def to_dict(self) -> dict[str, Any]:
         """Преобразует сущность в словарь для сериализации в JSON."""
@@ -71,8 +70,8 @@ class CatalogItem:
                 name=data["name"],
                 category=data["category"],
                 year=data["year"],
-                author=data["author"],
-                pages=data["pages"],
+                manufacturer=data["manufacturer"],
+                mass_grams=data["mass_grams"],
             )
         except KeyError as exc:
             raise InvalidItemError(

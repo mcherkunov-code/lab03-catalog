@@ -27,24 +27,28 @@
 
     catalog = Catalog()
 
-    book = CatalogItem(
-        id="b-101",
-        name="Язык программирования C",
-        category="Программирование",
+    part = CatalogItem(
+        id="part-1",
+        name="Кронштейн",
+        category="Крепёж",
         year=2015,
-        author="Брайан Керниган",
-        pages=300,
+        manufacturer="Учебный завод",
+        mass_grams=850,
     )
 
-    catalog.add(book)
-    print(len(catalog))          # 1
-    print("b-101" in catalog)    # True
+    catalog.add(part)
 
-    found = catalog.get("b-101")
-    it_books = catalog.find_by_category("Программирование")
-    c_books = catalog.find_by_name("программирования")
+    print(len(catalog))  # 1
+    print("part-1" in catalog)  # True
+    print(catalog.get("part-1").name)  # Кронштейн
+    print(catalog.find_by_category("Крепёж"))
+    print(catalog.find_by_name("кронштейн"))
 
-    catalog.save("library.json")
+    catalog.save("parts.json")
+
+    restored = Catalog()
+    restored.load("parts.json")
+    print(restored.get("part-1") == part)  # True
 
 ## Как запускать тесты и проверку кода
 

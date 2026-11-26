@@ -34,7 +34,7 @@ def load_catalog(catalog: Catalog, file_path: str | Path) -> None:
     path = Path(file_path)
     try:
         raw_text = path.read_text(encoding="utf-8")
-    except OSError as exc:
+    except (OSError, UnicodeDecodeError) as exc:
         raise CorruptedDataError(f"Не удалось прочитать файл '{path}': {exc}") from exc
 
     try:
